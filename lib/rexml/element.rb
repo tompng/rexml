@@ -420,7 +420,9 @@ module REXML
     # Related: #root, #document.
     #
     def root_node
-      parent.nil? ? self : parent.root_node
+      node = self
+      node = node.parent while node.parent
+      node
     end
 
     # :call-seq:
@@ -1535,11 +1537,20 @@ module REXML
     def _calculate_namespaces(cache_hash = nil, attlist_mappings = nil) # :nodoc:
       return cache_hash[self] if cache_hash && cache_hash.key?(self)
 
+      chain = []
+      node = self
+      while node && !cache_hash&.key?(node)
+        chain << node
+        node = node.parent
+      end
+
       attlist_mappings ||= document&.doctype&._attlist_mappings || {}
-      inherited_namespaces = parent ? parent._calculate_namespaces(cache_hash, attlist_mappings) : {}
-      attr_namespaces = attributes._calculate_namespaces(attlist_mappings)
-      namespaces = attr_namespaces.any? ? inherited_namespaces.merge(attr_namespaces) : inherited_namespaces
-      cache_hash[self] = namespaces if cache_hash
+      namespaces = cache_hash&.[](node) || {}
+      chain.reverse_each do |node|
+        attr_namespaces = node.attributes._calculate_namespaces(attlist_mappings)
+        namespaces = namespaces.merge(attr_namespaces) if attr_namespaces.any?
+        cache_hash[node] = namespaces if cache_hash
+      end
       namespaces
     end
 
