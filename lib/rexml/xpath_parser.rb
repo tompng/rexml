@@ -828,6 +828,9 @@ module REXML
     # never does, and the result for one that does is unspecified.
     def self.sort(array_of_nodes)
       return array_of_nodes if array_of_nodes.size <= 1
+      parent = shared_parent(array_of_nodes)
+      return sort_siblings(array_of_nodes, parent) if parent
+
       nodeset = Set.new.compare_by_identity.merge(array_of_nodes)
       elements_with_attribute = nil
       # Keyed by every node of the reduced tree; the value lists the children
@@ -908,6 +911,42 @@ module REXML
       end
       sorted
     end
+
+    # The parent every node is a child of, or nil when they are not all
+    # siblings.
+    def self.shared_parent(nodes)
+      parent = nil
+      nodes.each do |node|
+        return nil if node.node_type == :attribute
+        node_parent = node.parent
+        return nil if node_parent.nil?
+        parent ||= node_parent
+        return nil unless parent.equal?(node_parent)
+      end
+      parent
+    end
+    private_class_method :shared_parent
+
+    def self.sort_siblings(nodes, parent)
+      # Node sets built by the child and sibling axes are usually in document
+      # order already.
+      next_index = 0
+      parent.each do |child|
+        next unless child.equal?(nodes[next_index])
+        next_index += 1
+        return nodes if next_index == nodes.size
+      end
+
+      remaining = Set.new.compare_by_identity.merge(nodes)
+      sorted = []
+      parent.each do |child|
+        next unless remaining.delete?(child)
+        sorted << child
+        break if remaining.empty?
+      end
+      sorted
+    end
+    private_class_method :sort_siblings
 
     # Scanner for descendant-or-self axis
     def descendant_or_self(nodeset, tester, selector)
